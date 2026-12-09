@@ -1,0 +1,6 @@
+.pytest_cache/
+__pycache__/
+*.pyc
+*.pyo
+challenge-0000dcf9/
+playground-arm.zip
