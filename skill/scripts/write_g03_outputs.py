@@ -154,8 +154,14 @@ def _render_changes_md(
         for iss in issues:
             lines.append(f"- {iss}")
 
+    lines.extend(["", "## 5. Visual / VLM Verification Record", ""])
     if vlm_notes:
-        lines.extend(["", "## 5. Visual / VLM Inspection Notes", "", vlm_notes.strip()])
+        lines.append(vlm_notes.strip())
+    else:
+        lines.append(
+            "- Quantitative pixel-level protected-region audit completed via `verify_and_compare.py` "
+            "(no additional VLM text notes supplied)."
+        )
 
     lines.extend([
         "",

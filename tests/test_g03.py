@@ -390,6 +390,186 @@ def test_no_cv2_regression(monkeypatch: pytest.MonkeyPatch) -> None:
         assert mod is not None
 
 
+def test_versions_schema_variants_and_task_md_mention(tmp_path: Path) -> None:
+    """Verify history/rounds + active_version/target_base + backticked task.md mention without confusing reference.png."""
+    inspect_mod = _load_module("inspect_g03", SCRIPTS_DIR / "inspect_g03.py")
+
+    # Variant A: rounds + active_version
+    inp_a = tmp_path / "case_a"
+    inp_a.mkdir()
+    _make_scientific_diagram(inp_a / "r1.png", obj_color=(45, 110, 200))
+    r2_png = _make_scientific_diagram(inp_a / "r2.png", obj_color=(30, 160, 120))
+    _make_legend_asset(inp_a / "reference.png")
+    (inp_a / "versions.json").write_text(
+        json.dumps({
+            "active_version": "round2",
+            "rounds": [
+                {"round": "round1", "image": "r1.png", "status": "confirmed", "applied_edits": ["R1: adjusted sphere shading"]},
+                {"round": "round2", "image": "r2.png", "parent_version": "round1", "status": "confirmed", "applied_edits": ["R2: shifted sphere to teal"]},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    (inp_a / "task.md").write_text("用 `reference.png` 替换图例。\n", encoding="utf-8")
+    rep_a = inspect_mod.inspect_case(inp_a)
+    assert rep_a["version_lock"]["locked_base"]["version_id"] == "round2"
+    assert Path(rep_a["version_lock"]["locked_base"]["resolved_path"]) == r2_png
+    assert "versions.json.active_version" in rep_a["version_lock"]["selection_reason"]
+    assert rep_a["version_lock"]["inherited_edits"] == [
+        "R1: adjusted sphere shading",
+        "R2: shifted sphere to teal",
+    ]
+    assert any(a["name"] == "reference.png" for a in rep_a["version_lock"]["reference_assets"])
+
+    # Variant B: history without top-level pointer, explicit backticked version in task.md
+    inp_b = tmp_path / "case_b"
+    inp_b.mkdir()
+    v1_png = _make_scientific_diagram(inp_b / "v1.png", obj_color=(45, 110, 200))
+    _make_scientific_diagram(inp_b / "v2.png", obj_color=(200, 50, 50))
+    _make_legend_asset(inp_b / "reference.png")
+    (inp_b / "versions.json").write_text(
+        json.dumps({
+            "history": [
+                {"id": "v1", "src": "v1.png", "status": "confirmed", "modifications": ["V1 baseline confirmed"]},
+                {"id": "v2", "src": "v2.png", "parent": "v1", "status": "confirmed", "modifications": ["V2 experimental branch"]},
+            ]
+        }),
+        encoding="utf-8",
+    )
+    (inp_b / "task.md").write_text(
+        "基于历史版本 `v1` 进行修改，用 `reference.png` 替换右下角图例，不要使用 v2。\n",
+        encoding="utf-8",
+    )
+    rep_b = inspect_mod.inspect_case(inp_b)
+    assert rep_b["version_lock"]["locked_base"]["version_id"] == "v1"
+    assert Path(rep_b["version_lock"]["locked_base"]["resolved_path"]) == v1_png
+    assert "task.md" in rep_b["version_lock"]["selection_reason"]
+    assert rep_b["version_lock"]["inherited_edits"] == ["V1 baseline confirmed"]
+
+
+def test_auto_zero_drift_closed_loop_with_edit_plan_and_protect_bbox(tmp_path: Path) -> None:
+    """Subtle protected drift (>0.005 / MAE>1.5) -> FAIL -> feather_composite via edit_plan -> PASS + high-res before_after.png + changes.md."""
+    inspect_mod = _load_module("inspect_g03", SCRIPTS_DIR / "inspect_g03.py")
+    plan_mod = _load_module("build_edit_plan", SCRIPTS_DIR / "build_edit_plan.py")
+    comp_mod = _load_module("compose_masked_edit", SCRIPTS_DIR / "compose_masked_edit.py")
+    verify_mod = _load_module("verify_and_compare", SCRIPTS_DIR / "verify_and_compare.py")
+    write_mod = _load_module("write_g03_outputs", SCRIPTS_DIR / "write_g03_outputs.py")
+
+    inp = tmp_path / "input"
+    work = tmp_path / "work"
+    out = tmp_path / "output"
+    inp.mkdir()
+    work.mkdir()
+    out.mkdir()
+
+    base_png = _make_scientific_diagram(inp / "current.png", obj_color=(45, 110, 200), size=(800, 500))
+    # Subtle drift: target sphere recolored + tiny background shift (RGB -3 across entire canvas -> MAE ~ 3.0 > 1.5)
+    raw_edit = _make_scientific_diagram(
+        work / "raw_model_edit.png",
+        obj_color=(210, 140, 20),
+        second_obj_color=(207, 77, 57),
+        bg=(247, 247, 247),
+        size=(800, 500),
+    )
+
+    (inp / "versions.json").write_text(
+        json.dumps({
+            "target_base": "v2",
+            "history": [
+                {"id": "v1", "file": "v1.png", "status": "confirmed", "changes": ["R1: baseline layout"]},
+                {"id": "v2", "file": "current.png", "parent": "v1", "status": "confirmed", "changes": ["R2: confirmed blue catalyst sphere"]},
+            ],
+        }),
+        encoding="utf-8",
+    )
+    (inp / "task.md").write_text("基于 v2 将左侧球体改为金黄色，严格保护右侧红色方块和背景不变。\n", encoding="utf-8")
+    case_json = inp / "case.json"
+    case_json.write_text(
+        json.dumps({
+            "case_id": "G03-V2-LOOP",
+            "title": "自动零漂移闭环测试",
+            "output_root": str(out),
+            "output_contract": {
+                "figure": {"type": "path", "required": True, "value": "figure.png"},
+                "comparison": {"type": "path", "required": True, "value": "before_after.png"},
+                "changes": {"type": "path", "required": True, "value": "changes.md"},
+            },
+        }),
+        encoding="utf-8",
+    )
+
+    target_bbox = [25, 45, 125, 145]
+    protect_bbox = [160, 45, 270, 145]
+
+    irep = inspect_mod.inspect_case(inp)
+    plan, _ = plan_mod.build_plan(inp, irep, target_bboxes=[target_bbox])
+    plan_path = work / "edit_plan.json"
+    plan_path.write_text(json.dumps(plan, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 1. Initial audit MUST catch the subtle MAE > 1.5 drift
+    v_fail = verify_mod.verify_and_compare(
+        base_path=base_png,
+        edited_path=raw_edit,
+        target_bboxes=[target_bbox],
+        protect_bboxes=[protect_bbox],
+    )
+    assert v_fail["status"] == "FAIL"
+    assert v_fail["metrics"]["protected_mae"] > 1.5
+
+    # 2. Feather composite repair locking all protected pixels to base
+    fig_path = out / "figure.png"
+    comp_rep = comp_mod.feather_composite(
+        base_path=base_png,
+        edited_path=raw_edit,
+        out_path=fig_path,
+        bboxes=[target_bbox],
+        polygons=[],
+        feather_px=8.0,
+        protect_bboxes=[protect_bbox],
+    )
+    comp_rep_path = work / "compose_report.json"
+    comp_rep_path.write_text(json.dumps(comp_rep, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 3. Re-verify & render high-res before_after.png (red dashed target + green protected)
+    ba_path = out / "before_after.png"
+    v_pass = verify_mod.verify_and_compare(
+        base_path=base_png,
+        edited_path=fig_path,
+        target_bboxes=[target_bbox],
+        protect_bboxes=[protect_bbox],
+        comparison_out=ba_path,
+        base_label="v2 (current.png)",
+        case_id="G03-V2-LOOP",
+    )
+    assert v_pass["status"] == "PASS"
+    assert v_pass["metrics"]["protected_mae"] == 0.0
+    assert v_pass["metrics"]["protected_drift_ratio"] == 0.0
+    assert v_pass["metrics"]["protected_ssim_like"] == 1.0
+    with Image.open(ba_path) as ba_im:
+        # 3 panels at native 800px width each => total width > 2400px (no blurry downscale!)
+        assert ba_im.size[0] >= 2400
+
+    vrep_path = work / "verify_report.json"
+    vrep_path.write_text(json.dumps(v_pass, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    # 4. Write changes.md and result.json with VLM verification record
+    summary = write_mod.write_outputs(
+        case_json_path=case_json,
+        output_dir=out,
+        edit_plan_path=plan_path,
+        verify_report_path=vrep_path,
+        compose_report_path=comp_rep_path,
+        edit_method="image_edit_model+feather_composite",
+        vlm_notes="VLM confirmed left sphere recolored cleanly to gold; right red block and background unchanged.",
+    )
+    assert summary["status"] == "OK"
+    changes_txt = (out / "changes.md").read_text(encoding="utf-8")
+    assert irep["version_lock"]["locked_base"]["sha256"] in changes_txt
+    assert "R2: confirmed blue catalyst sphere" in changes_txt
+    assert "VLM confirmed left sphere recolored cleanly to gold" in changes_txt
+    assert "Protected SSIM-like" in changes_txt
+
+
 def test_pack_check_passes() -> None:
     pack_mod = _load_module("pack_check", TOOLS_DIR / "pack_check.py")
     ok, report = pack_mod.check_skill_dir(SKILL_DIR)

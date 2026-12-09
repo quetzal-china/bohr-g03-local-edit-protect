@@ -328,9 +328,10 @@ def _parse_polygon_str(s: str) -> list[list[float]]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Protected-region feathered compositor & PIL local edit tool (zero cv2).")
     parser.add_argument("--mode", choices=("feather_composite", "pil_local_edit"), default="feather_composite")
-    parser.add_argument("--base", required=True, help="Path to locked base image.")
+    parser.add_argument("--base", default=None, help="Path to locked base image (auto-loaded from --edit-plan if omitted).")
     parser.add_argument("--edited", default=None, help="Path to AI-edited candidate image (for feather_composite).")
     parser.add_argument("--out", required=True, help="Output image path (e.g., /app/output/figure.png).")
+    parser.add_argument("--edit-plan", default=None, help="Optional edit_plan.json to auto-load locked_base.path and target_regions.")
     parser.add_argument("--bbox", action="append", default=[], help="Target bbox x0,y0,x1,y1 (px or 0..1); repeatable.")
     parser.add_argument("--polygon", action="append", default=[], help="Target polygon 'x1,y1;x2,y2;...'; repeatable.")
     parser.add_argument("--protect-bbox", action="append", default=[], help="Explicitly protected bbox forced to alpha=0; repeatable.")
@@ -339,9 +340,22 @@ def main() -> int:
     parser.add_argument("--inset", type=int, default=0, help="Optional binary erosion inset in pixels before feathering.")
     parser.add_argument("--ops-json", default=None, help="JSON list/dict of ops for pil_local_edit mode.")
     parser.add_argument("--asset", default=None, help="Default replacement asset image path for paste_asset ops.")
+    parser.add_argument("--report-out", default=None, help="Optional JSON path to save compose report (e.g., /app/work/compose_report.json).")
     args = parser.parse_args()
 
     try:
+        base_path_str = args.base
+        plan_regions: list[dict[str, Any]] = []
+        if args.edit_plan and Path(args.edit_plan).exists():
+            plan = json.loads(Path(args.edit_plan).read_text(encoding="utf-8"))
+            if not base_path_str:
+                base_path_str = (plan.get("locked_base") or {}).get("path")
+            if isinstance(plan.get("target_regions"), list):
+                plan_regions = plan["target_regions"]
+
+        if not base_path_str:
+            raise ValueError("--base is required (or provide --edit-plan with locked_base.path)")
+
         if args.mode == "feather_composite":
             if not args.edited:
                 raise ValueError("--edited is required in feather_composite mode")
@@ -349,6 +363,13 @@ def main() -> int:
             polygons = [_parse_polygon_str(p) for p in args.polygon]
             protect_bboxes = [_parse_bbox_str(b) for b in args.protect_bbox]
             feather_px = args.feather
+
+            if not bboxes and not polygons and plan_regions:
+                for r in plan_regions:
+                    if isinstance(r, dict) and r.get("bbox"):
+                        bboxes.append(r["bbox"])
+                    if isinstance(r, dict) and r.get("polygon"):
+                        polygons.append(r["polygon"])
 
             if args.regions_json:
                 rdata = json.loads(Path(args.regions_json).read_text(encoding="utf-8"))
@@ -368,7 +389,7 @@ def main() -> int:
                         feather_px = float(rdata["feather_px"])
 
             summary = feather_composite(
-                base_path=Path(args.base),
+                base_path=Path(base_path_str),
                 edited_path=Path(args.edited),
                 out_path=Path(args.out),
                 bboxes=bboxes,
@@ -383,7 +404,7 @@ def main() -> int:
             raw_ops = json.loads(Path(args.ops_json).read_text(encoding="utf-8"))
             ops = raw_ops["ops"] if isinstance(raw_ops, dict) and "ops" in raw_ops else raw_ops
             summary = pil_local_edit(
-                base_path=Path(args.base),
+                base_path=Path(base_path_str),
                 out_path=Path(args.out),
                 ops=ops,
                 default_asset_path=Path(args.asset) if args.asset else None,
@@ -392,7 +413,12 @@ def main() -> int:
         print(json.dumps({"status": "ERROR", "error": str(exc)}, ensure_ascii=False, indent=2), file=sys.stderr)
         return 1
 
-    print(json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False))
+    text = json.dumps(summary, ensure_ascii=False, indent=2, allow_nan=False)
+    if args.report_out:
+        rp = Path(args.report_out)
+        rp.parent.mkdir(parents=True, exist_ok=True)
+        rp.write_text(text + "\n", encoding="utf-8")
+    print(text)
     return 0
 
 

@@ -258,6 +258,7 @@ def _parse_versions_manifest(
     """Normalize diverse versions.json schemas and deterministically lock base version."""
     entries: list[dict[str, Any]] = []
     explicit_base_id: str | None = None
+    explicit_base_key: str | None = None
     explicit_base_path: str | None = None
     top_confirmed_edits: list[str] = []
     reference_hints: list[str] = []
@@ -294,17 +295,18 @@ def _parse_versions_manifest(
     if isinstance(versions_raw, list):
         for idx, item in enumerate(versions_raw, start=1):
             if isinstance(item, dict):
-                vid = str(item.get("id") or item.get("version") or item.get("version_id") or item.get("name") or f"v{idx}")
-                rpath = item.get("path") or item.get("file") or item.get("image") or item.get("filename")
+                vid = str(item.get("id") or item.get("version") or item.get("version_id") or item.get("round") or item.get("name") or item.get("tag") or item.get("label") or f"v{idx}")
+                rpath = item.get("path") or item.get("file") or item.get("image") or item.get("filename") or item.get("src") or item.get("image_path")
                 status = item.get("status") or ("confirmed" if item.get("confirmed", True) else "draft")
-                parent = item.get("parent") or item.get("based_on") or item.get("base")
-                changes = item.get("changes") or item.get("edits") or item.get("confirmed_edits") or item.get("summary") or item.get("description")
+                parent = item.get("parent") or item.get("based_on") or item.get("base") or item.get("parent_version") or item.get("from")
+                changes = item.get("changes") or item.get("edits") or item.get("confirmed_edits") or item.get("modifications") or item.get("applied_edits") or item.get("summary") or item.get("description")
                 is_base = bool(item.get("is_base") or item.get("selected") or item.get("active") or item.get("current"))
                 _add_entry(vid, rpath, status=status, parent=parent, changes=changes, is_base=is_base, notes=str(item.get("notes") or ""))
     elif isinstance(versions_raw, dict):
-        for k in ("base_version", "selected_version", "target_base", "use_version", "active_version", "current_version", "base", "selected"):
+        for k in ("selected_version", "base_version", "target_base", "use_version", "active_version", "current_version", "target_version", "start_from", "from_version", "base", "selected"):
             val = versions_raw.get(k)
             if isinstance(val, str) and val.strip():
+                explicit_base_key = k
                 if any(val.lower().endswith(ext) for ext in IMAGE_EXTS) or "/" in val or "\\" in val:
                     explicit_base_path = val.strip()
                 else:
@@ -313,7 +315,9 @@ def _parse_versions_manifest(
         for k in ("base_image", "base_file", "base_path", "current_image", "current"):
             val = versions_raw.get(k)
             if isinstance(val, str) and val.strip():
-                explicit_base_path = explicit_base_path or val.strip()
+                if not explicit_base_path:
+                    explicit_base_path = val.strip()
+                    explicit_base_key = explicit_base_key or k
         for k in ("confirmed_edits", "inherited_edits", "prior_edits", "preserved_changes"):
             if k in versions_raw:
                 top_confirmed_edits.extend(_normalize_changes_list(versions_raw.get(k)))
@@ -329,7 +333,7 @@ def _parse_versions_manifest(
                         reference_hints.append(str(x.get("path") or x.get("file")))
 
         list_val = None
-        for lk in ("versions", "history", "rounds", "items", "revisions"):
+        for lk in ("versions", "history", "rounds", "items", "revisions", "chain", "snapshots"):
             if isinstance(versions_raw.get(lk), list):
                 list_val = versions_raw[lk]
                 break
@@ -337,12 +341,12 @@ def _parse_versions_manifest(
         if list_val is not None:
             for idx, item in enumerate(list_val, start=1):
                 if isinstance(item, dict):
-                    vid = str(item.get("id") or item.get("version") or item.get("version_id") or item.get("round") or item.get("name") or f"v{idx}")
-                    rpath = item.get("path") or item.get("file") or item.get("image") or item.get("filename")
+                    vid = str(item.get("id") or item.get("version") or item.get("version_id") or item.get("round") or item.get("name") or item.get("tag") or item.get("label") or f"v{idx}")
+                    rpath = item.get("path") or item.get("file") or item.get("image") or item.get("filename") or item.get("src") or item.get("image_path")
                     status = item.get("status") or ("confirmed" if item.get("confirmed", True) else "draft")
-                    parent = item.get("parent") or item.get("based_on") or item.get("base")
-                    changes = item.get("changes") or item.get("edits") or item.get("confirmed_edits") or item.get("summary") or item.get("description")
-                    is_base = bool(item.get("is_base") or item.get("selected") or item.get("active"))
+                    parent = item.get("parent") or item.get("based_on") or item.get("base") or item.get("parent_version") or item.get("from")
+                    changes = item.get("changes") or item.get("edits") or item.get("confirmed_edits") or item.get("modifications") or item.get("applied_edits") or item.get("summary") or item.get("description")
+                    is_base = bool(item.get("is_base") or item.get("selected") or item.get("active") or item.get("current"))
                     _add_entry(vid, rpath, status=status, parent=parent, changes=changes, is_base=is_base, notes=str(item.get("notes") or ""))
                 elif isinstance(item, str):
                     _add_entry(Path(item).stem, item)
@@ -350,7 +354,8 @@ def _parse_versions_manifest(
             # Flat mapping e.g. {"v1": "v1.png", "v2": "v2.png"}
             skip_keys = {
                 "base_version", "selected_version", "target_base", "use_version",
-                "active_version", "current_version", "base", "selected",
+                "active_version", "current_version", "target_version", "start_from",
+                "from_version", "base", "selected",
                 "base_image", "base_file", "base_path", "current_image", "current",
                 "confirmed_edits", "inherited_edits", "prior_edits", "preserved_changes",
                 "reference", "reference_image", "asset", "replacement_asset", "reference_assets",
@@ -362,29 +367,39 @@ def _parse_versions_manifest(
                 if isinstance(v, str) and any(v.lower().endswith(ext) for ext in IMAGE_EXTS):
                     _add_entry(k, v)
                 elif isinstance(v, dict):
-                    rpath = v.get("path") or v.get("file") or v.get("image")
+                    rpath = v.get("path") or v.get("file") or v.get("image") or v.get("src")
                     if rpath:
                         _add_entry(
                             k,
                             rpath,
                             status=str(v.get("status", "confirmed")),
-                            parent=v.get("parent") or v.get("based_on"),
-                            changes=v.get("changes") or v.get("edits") or v.get("summary"),
-                            is_base=bool(v.get("is_base") or v.get("selected")),
+                            parent=v.get("parent") or v.get("based_on") or v.get("parent_version"),
+                            changes=v.get("changes") or v.get("edits") or v.get("confirmed_edits") or v.get("summary"),
+                            is_base=bool(v.get("is_base") or v.get("selected") or v.get("active")),
                         )
 
-    # Also detect explicit version mention in task.md
+    # Also detect explicit version or base-file mention in task.md (ignoring reference/replacement assets)
     task_mentioned_vid: str | None = None
-    if entries and task_text:
+    task_mentioned_path: str | None = None
+    base_trigger = r"(?:基于(?:历史版本|指定历史版本|指定版本|版本)?|使用(?:历史版本|底图)?|选用(?:历史版本|底图)?|回退到(?:历史版本|版本)?|底图(?:为|版本)?|base(?:d)?\s+on|start\s+from|use\s+(?:base|version)|from\s+version)\s*[:：]?\s*[`\"']?"
+    if task_text:
         for ent in entries:
             vid = ent["version_id"]
-            if re.search(rf"(?:基于|使用|选用|底图(?:为|版本)?|base(?:d)?\s+on|use|from)\s*[:：]?\s*{re.escape(vid)}\b", task_text, re.IGNORECASE):
+            if re.search(rf"{base_trigger}{re.escape(vid)}(?:[`\"']|\b)", task_text, re.IGNORECASE):
                 task_mentioned_vid = vid
                 break
             if ent["raw_path"]:
                 fname = Path(ent["raw_path"]).name
-                if re.search(rf"(?:基于|使用|选用|底图(?:为|版本)?|base(?:d)?\s+on|use|from)\s*[:：]?\s*{re.escape(fname)}", task_text, re.IGNORECASE):
-                    task_mentioned_vid = vid
+                if "ref" not in fname.lower() and "asset" not in fname.lower():
+                    if re.search(rf"{base_trigger}(?:/input/)?{re.escape(fname)}[`\"']?", task_text, re.IGNORECASE):
+                        task_mentioned_vid = vid
+                        break
+        if task_mentioned_vid is None:
+            for fname in sorted(available_images):
+                if any(tok in fname.lower() for tok in ("ref", "asset", "legend", "icon", "swatch")):
+                    continue
+                if re.search(rf"{base_trigger}(?:/input/)?{re.escape(fname)}[`\"']?", task_text, re.IGNORECASE):
+                    task_mentioned_path = fname
                     break
 
     # Decision tree for locking the base image
@@ -409,11 +424,11 @@ def _parse_versions_manifest(
     if explicit_base_id:
         selected = _find_by_id(explicit_base_id)
         if selected:
-            selection_reason = f"Explicitly designated by versions.json ({explicit_base_id})"
+            selection_reason = f"Explicitly designated by versions.json.{explicit_base_key} ({explicit_base_id})"
     if selected is None and explicit_base_path:
         selected = _find_by_path(explicit_base_path)
         if selected:
-            selection_reason = f"Explicitly designated by versions.json path ({explicit_base_path})"
+            selection_reason = f"Explicitly designated by versions.json.{explicit_base_key} path ({explicit_base_path})"
         else:
             rp = _resolve_input_path(input_dir, explicit_base_path)
             if rp is not None:
@@ -429,12 +444,29 @@ def _parse_versions_manifest(
                     "is_base": True,
                     "notes": "",
                 }
-                selection_reason = f"Explicit base_image path from versions.json ({explicit_base_path})"
+                selection_reason = f"Explicit base path from versions.json.{explicit_base_key} ({explicit_base_path})"
 
     if selected is None and task_mentioned_vid:
         selected = _find_by_id(task_mentioned_vid)
         if selected:
             selection_reason = f"Explicitly referenced in task.md ({task_mentioned_vid})"
+
+    if selected is None and task_mentioned_path:
+        rp = _resolve_input_path(input_dir, task_mentioned_path)
+        if rp is not None:
+            selected = {
+                "version_id": Path(rp).stem,
+                "raw_path": task_mentioned_path,
+                "resolved_path": str(rp),
+                "exists": True,
+                "sha256": _sha256_file(rp),
+                "status": "confirmed",
+                "parent": None,
+                "changes": list(top_confirmed_edits),
+                "is_base": True,
+                "notes": "",
+            }
+            selection_reason = f"Explicitly referenced base file in task.md ({task_mentioned_path})"
 
     if selected is None:
         flagged = [e for e in entries if e["is_base"] and e["exists"]]

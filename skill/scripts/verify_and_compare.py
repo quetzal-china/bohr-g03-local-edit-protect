@@ -94,6 +94,26 @@ def _load_font(size: int) -> ImageFont.ImageFont | ImageFont.FreeTypeFont:
     return ImageFont.load_default()
 
 
+def _draw_dashed_rect(
+    draw: ImageDraw.ImageDraw,
+    box: tuple[int, int, int, int],
+    color: tuple[int, int, int],
+    width: int = 2,
+    dash: int = 8,
+    gap: int = 5,
+) -> None:
+    x0, y0, x1, y1 = box
+    step = max(1, dash + gap)
+    for x in range(x0, x1, step):
+        xe = min(x1, x + dash)
+        draw.line([(x, y0), (xe, y0)], fill=color, width=width)
+        draw.line([(x, y1), (xe, y1)], fill=color, width=width)
+    for y in range(y0, y1, step):
+        ye = min(y1, y + dash)
+        draw.line([(x0, y), (x0, ye)], fill=color, width=width)
+        draw.line([(x1, y), (x1, ye)], fill=color, width=width)
+
+
 def make_comparison_image(
     base_rgb: Image.Image,
     edited_rgb: Image.Image,
@@ -102,24 +122,25 @@ def make_comparison_image(
     base_label: str = "Base",
     case_id: str = "",
     target_bboxes_px: list[tuple[int, int, int, int]] | None = None,
+    protect_bboxes_px: list[tuple[int, int, int, int]] | None = None,
     metrics: dict[str, Any] | None = None,
     status: str = "PASS",
 ) -> Path:
-    """Create a 3-panel Before / After / Diff Highlight annotated comparison PNG."""
+    """Create a high-resolution 3-panel Before / After / Diff Highlight annotated comparison PNG."""
     w, h = base_rgb.size
     if edited_rgb.size != (w, h):
         edited_vis = edited_rgb.resize((w, h), Image.Resampling.LANCZOS)
     else:
         edited_vis = edited_rgb
 
-    # Scale panels to a clean readable width (max 640px per panel)
-    max_panel_w = 640
+    # Preserve native crispness up to 1200px per panel (avoid blurry downscaling)
+    max_panel_w = 1200
     scale = min(1.0, max_panel_w / float(w)) if w > 0 else 1.0
     pw = max(120, int(round(w * scale)))
     ph = max(90, int(round(h * scale)))
 
-    p_before = base_rgb.resize((pw, ph), Image.Resampling.LANCZOS)
-    p_after = edited_vis.resize((pw, ph), Image.Resampling.LANCZOS)
+    p_before = base_rgb.copy() if (pw, ph) == (w, h) else base_rgb.resize((pw, ph), Image.Resampling.LANCZOS)
+    p_after = edited_vis.copy() if (pw, ph) == (w, h) else edited_vis.resize((pw, ph), Image.Resampling.LANCZOS)
 
     # Build Diff Highlight panel: desaturated base + bright magenta/red diff overlay
     base_gray = np.asarray(base_rgb.convert("L"), dtype=np.float32)
@@ -129,47 +150,70 @@ def make_comparison_image(
     heat_g = np.clip(base_desat[:, :, 1] * (1.0 - norm_diff) + 35.0 * norm_diff, 0, 255)
     heat_b = np.clip(base_desat[:, :, 2] * (1.0 - norm_diff) + 95.0 * norm_diff, 0, 255)
     diff_img = Image.fromarray(np.stack([heat_r, heat_g, heat_b], axis=2).astype(np.uint8), mode="RGB")
-    p_diff = diff_img.resize((pw, ph), Image.Resampling.LANCZOS)
+    p_diff = diff_img if (pw, ph) == (w, h) else diff_img.resize((pw, ph), Image.Resampling.LANCZOS)
 
-    # Draw target bounding boxes on panels if provided
+    # Draw red dashed boxes for modified target regions & green boxes for protected regions
+    box_w = max(2, int(round(pw / 320.0)) + 1)
     if target_bboxes_px:
-        for panel_img, color in ((p_before, (0, 160, 220)), (p_after, (20, 180, 90)), (p_diff, (255, 200, 0))):
+        for panel_img in (p_before, p_after, p_diff):
             d = ImageDraw.Draw(panel_img)
             for (x0, y0, x1, y1) in target_bboxes_px:
                 sx0, sy0 = int(round(x0 * scale)), int(round(y0 * scale))
                 sx1, sy1 = int(round(x1 * scale)), int(round(y1 * scale))
-                d.rectangle([sx0, sy0, max(sx0 + 1, sx1 - 1), max(sy0 + 1, sy1 - 1)], outline=color, width=2)
+                _draw_dashed_rect(
+                    d,
+                    (sx0, sy0, max(sx0 + 1, sx1 - 1), max(sy0 + 1, sy1 - 1)),
+                    color=(220, 38, 38),
+                    width=box_w,
+                )
 
-    pad = 16
-    header_h = 44
-    label_h = 28
-    footer_h = 36
+    if protect_bboxes_px:
+        for panel_img in (p_before, p_after, p_diff):
+            d = ImageDraw.Draw(panel_img)
+            for (x0, y0, x1, y1) in protect_bboxes_px:
+                sx0, sy0 = int(round(x0 * scale)), int(round(y0 * scale))
+                sx1, sy1 = int(round(x1 * scale)), int(round(y1 * scale))
+                d.rectangle(
+                    [sx0, sy0, max(sx0 + 1, sx1 - 1), max(sy0 + 1, sy1 - 1)],
+                    outline=(22, 163, 74),
+                    width=box_w,
+                )
+
+    pad = 18
+    header_h = 46
+    label_h = 30
+    footer_h = 38
     total_w = pw * 3 + pad * 4
     total_h = header_h + label_h + ph + footer_h + pad * 2
 
     canvas = Image.new("RGB", (total_w, total_h), (248, 250, 252))
     draw = ImageDraw.Draw(canvas)
     font_title = _load_font(16)
-    font_label = _load_font(13)
+    font_label = _load_font(14)
     font_small = _load_font(12)
 
     # Header bar
     draw.rectangle([0, 0, total_w, header_h], fill=(24, 34, 48))
-    header_txt = f"G03 Local Edit Verification | {case_id or 'Case'} | Base: {base_label}"
-    draw.text((pad, 12), header_txt, fill=(255, 255, 255), font=font_title)
+    legend_hint = ""
+    if target_bboxes_px and protect_bboxes_px:
+        legend_hint = " | Red Dashed = Target Edit, Green = Protected"
+    elif target_bboxes_px:
+        legend_hint = " | Red Dashed = Target Edit"
+    header_txt = f"G03 Local Edit Verification | {case_id or 'Case'} | Base: {base_label}{legend_hint}"
+    draw.text((pad, 13), header_txt, fill=(255, 255, 255), font=font_title)
 
     # Status badge
     badge_color = (22, 163, 74) if status == "PASS" else (220, 38, 38)
     badge_w = 88
-    draw.rounded_rectangle([total_w - pad - badge_w, 8, total_w - pad, header_h - 8], radius=6, fill=badge_color)
-    draw.text((total_w - pad - badge_w + 22, 13), status, fill=(255, 255, 255), font=font_label)
+    draw.rounded_rectangle([total_w - pad - badge_w, 9, total_w - pad, header_h - 9], radius=6, fill=badge_color)
+    draw.text((total_w - pad - badge_w + 22, 14), status, fill=(255, 255, 255), font=font_label)
 
     # Panel headers and images
     y_label = header_h + pad // 2
     y_img = y_label + label_h
     panels = [
         (f"Before ({base_label})", p_before),
-        ("After (Edited)", p_after),
+        ("After (Modified)", p_after),
         ("Diff Highlight (Magenta = Changed)", p_diff),
     ]
     for i, (ptitle, pimg) in enumerate(panels):
@@ -189,7 +233,7 @@ def make_comparison_image(
         f"Protected SSIM-like: {m.get('protected_ssim_like', 1.0):.4f} | "
         f"Size: {w}x{h}"
     )
-    draw.text((pad, y_foot + 10), foot_txt, fill=(51, 65, 85), font=font_small)
+    draw.text((pad, y_foot + 11), foot_txt, fill=(51, 65, 85), font=font_small)
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     canvas.save(out_path)
@@ -200,13 +244,14 @@ def verify_and_compare(
     base_path: Path,
     edited_path: Path,
     target_bboxes: list[list[float]] | None = None,
+    protect_bboxes: list[list[float]] | None = None,
     comparison_out: Path | None = None,
     base_label: str = "base",
     case_id: str = "",
     pixel_diff_threshold: float = 12.0,
     min_target_change: float = 0.005,
-    max_protected_drift: float = 0.015,
-    max_protected_mae: float = 2.5,
+    max_protected_drift: float = 0.005,
+    max_protected_mae: float = 1.5,
 ) -> dict[str, Any]:
     if not base_path.exists():
         raise FileNotFoundError(f"Base image not found: {base_path}")
@@ -243,6 +288,7 @@ def verify_and_compare(
 
     # Build target vs protected masks
     resolved_bboxes_px: list[tuple[int, int, int, int]] = []
+    resolved_protect_px: list[tuple[int, int, int, int]] = []
     has_explicit_target = bool(target_bboxes)
     if has_explicit_target:
         target_mask = np.zeros((bh, bw), dtype=bool)
@@ -255,6 +301,14 @@ def verify_and_compare(
     else:
         target_mask = diff_mask
         protected_mask = ~diff_mask
+
+    if protect_bboxes:
+        for pbb in protect_bboxes:
+            px0, py0, px1, py1 = _resolve_bbox(pbb, bw, bh)
+            if px1 > px0 and py1 > py0:
+                resolved_protect_px.append((px0, py0, px1, py1))
+                protected_mask[py0:py1, px0:px1] = True
+                target_mask[py0:py1, px0:px1] = False
 
     if np.any(target_mask):
         target_mae = float(np.mean(diff_abs[target_mask]))
@@ -345,6 +399,7 @@ def verify_and_compare(
             base_label=base_label,
             case_id=case_id,
             target_bboxes_px=resolved_bboxes_px or None,
+            protect_bboxes_px=resolved_protect_px or None,
             metrics=metrics,
             status=status,
         )
@@ -357,6 +412,7 @@ def verify_and_compare(
         "edited_path": str(edited_path),
         "comparison_path": comp_path_str,
         "target_bboxes_px": [list(b) for b in resolved_bboxes_px],
+        "protect_bboxes_px": [list(b) for b in resolved_protect_px],
         "changed_regions": changed_regions,
         "metrics": metrics,
     }
@@ -375,14 +431,16 @@ def main() -> int:
     parser.add_argument("--edited", required=True, help="Path to edited output figure (e.g., /app/output/figure.png).")
     parser.add_argument("--edit-plan", default=None, help="Optional path to edit_plan.json to auto-load case_id, base_label, target_regions.")
     parser.add_argument("--target-bbox", action="append", default=[], help="Target bbox x0,y0,x1,y1 (px or 0..1); repeatable.")
+    parser.add_argument("--protect-bbox", action="append", default=[], help="Optional protected bbox x0,y0,x1,y1 (px or 0..1) drawn in green; repeatable.")
     parser.add_argument("--comparison-out", default="/app/output/before_after.png", help="Output path for before_after.png.")
     parser.add_argument("--out", default=None, help="Optional JSON report path (e.g., /app/work/verify_report.json).")
-    parser.add_argument("--max-protected-drift", type=float, default=0.015, help="Max allowed drifted pixel ratio in protected area.")
-    parser.add_argument("--max-protected-mae", type=float, default=2.5, help="Max allowed MAE in protected area.")
+    parser.add_argument("--max-protected-drift", type=float, default=0.005, help="Max allowed drifted pixel ratio in protected area (default 0.005).")
+    parser.add_argument("--max-protected-mae", type=float, default=1.5, help="Max allowed MAE in protected area (default 1.5).")
     parser.add_argument("--min-target-change", type=float, default=0.005, help="Min required changed pixel ratio in target area.")
     args = parser.parse_args()
 
     bboxes = [_parse_bbox_str(b) for b in args.target_bbox]
+    protect_bboxes = [_parse_bbox_str(b) for b in args.protect_bbox]
     base_label = Path(args.base).name
     case_id = ""
 
@@ -401,6 +459,7 @@ def main() -> int:
         base_path=Path(args.base),
         edited_path=Path(args.edited),
         target_bboxes=bboxes or None,
+        protect_bboxes=protect_bboxes or None,
         comparison_out=Path(args.comparison_out) if args.comparison_out else None,
         base_label=base_label,
         case_id=case_id,
