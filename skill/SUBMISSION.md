@@ -17,14 +17,14 @@ Skill 包采用精炼入口 + 5 个零 `cv2` 确定性 Python 脚本 + 规则参
 - `scripts/inspect_g03.py`：兼容多种 `versions.json` schema（`versions`/`history`/`rounds`/`chain` 列表、版本链 `parent`/`parent_version`、显式 `selected_version`/`base_version`/`target_base`/`active_version`/`base_image` 指针、平铺映射等）并与 `task.md` 中显式点名的版本号/文件名交叉校验（同时避免误将 `reference.png` 等替换素材当作底图），锁定唯一底图路径与 `sha256`、汇总前轮已确认的 `inherited_edits` 并解析运行环境生图/VLM 工具。
 - `scripts/build_edit_plan.py`：输出 `edit_plan.json` 与高精度 `local_edit_prompt.txt`，自动识别场景（`color_material_edit` / `shape_structure_edit` / `asset_legend_replace` / `multi_round_continuation`），在提示词中显式锁定底图、列出必须保留的前轮修改清单与保护区不变量。
 - `scripts/compose_masked_edit.py`：提供双模式——`feather_composite`（支持 `--edit-plan` 自动读取锁定底图与目标框、使用 `scipy.ndimage.gaussian_filter` 羽化遮罩与 `--protect-bbox` 排除框，将仅目标区域无缝合成回锁定底图，确保保护区像素 100% 比特一致）；以及 `pil_local_edit`（无生图工具时的局部重着色/参考图例精准替换兜底）。
-- `scripts/verify_and_compare.py`：零 `cv2` 定量审计（目标区改动确认、保护区 `MAE <= 1.5` / `drift_ratio <= 0.005` / `SSIM-like` 结构相似度、纵横比与 2px 边缘裁切检查），并自动渲染高分辨率（单面板最高 1200px 不压缩模糊）三联对照图 `/app/output/before_after.png`（`Before (<base_version>)` / `After (Modified)` / `Diff Highlight`，红色虚线框标注修改区、绿色框标注保护区）。
+- `scripts/verify_and_compare.py`：零 `cv2` 定量审计（底图 `SHA-256` 强一致性校验、多目标框逐一独立改动确认、保护区全局 `MAE <= 1.5` / `drift_ratio <= 0.005` / `16×16` 局部峰值 `MAE <= 12.0` / `SSIM-like` 结构相似度、无 `--target-bbox` 时拦截 >35% 全局改写或过度离散改动、纵横比与 2px 边缘裁切检查），并自动渲染高分辨率（单面板最高 1200px 不压缩模糊）三联对照图 `/app/output/before_after.png`（`Before (<base_version>)` / `After (Modified)` / `Diff Highlight`，红色虚线框标注修改区、绿色框标注保护区）。
 - `scripts/write_g03_outputs.py`：生成结构化 `/app/output/changes.md`（必含底图版本与 `sha256`、继承修改逐条清单、本轮修改、保护区定量指标与 VLM 复核记录），并按 `/input/case.json` 的 `output_contract` 严格校验所有必需文件存在且非空，写入 `allow_nan=False` 的 `/app/output/result.json`。
 - `references/VERSION_AND_MASK_RULES.md`：沉淀版本选择决策树、四类场景提示词模板与羽化遮罩参数规范。
 
 ## 好效果
 
 我们在本地基于公开 `G03-R02/case.json` 契约与合成科研示意图样例执行了完整自动化验证（`pytest -v` 与 `pack_check.py`，运行前设置 `PYTHONDONTWRITEBYTECODE=1`）：
-- **测试覆盖与实测结果**：9 项自动化测试全部通过（`9 passed`）：
+- **测试覆盖与实测结果**：11 项自动化测试全部通过（`11 passed`）：
   1. 单轮局部改色全链路：正确锁定 `v1` 底图与 `sha256`，目标区改动率 >20%，保护区 `MAE = 0.0`、漂移率 `0.0`，生成合规 `figure.png`、`before_after.png`、`changes.md`、`result.json`。
   2. 指定历史版本局部图例替换（对齐公开 `G03-R02` schema）：准确锁定 `v2_confirmed`（`current.png`）并识别 `reference.png`，继承前轮修改说明，完成右下角图例替换且保护区 `MAE = 0.0`。
   3. 多轮连续修改继承（`v1 -> v2 -> v3` 且含 `rejected` 分支 `v2_bad`）：正确跳过 `v1` 与 `v2_bad`，锁定 `v2` 并完整继承第 1 轮已确认修改。
@@ -33,5 +33,7 @@ Skill 包采用精炼入口 + 5 个零 `cv2` 确定性 Python 脚本 + 规则参
   6. 零 `cv2` 回归测试：在 `sys.modules["cv2"] = None` 环境下 5 个脚本全部无错误导入。
   7. `versions.json` 多变体与 `task.md` 显式点名测试：验证 `rounds` + `active_version`、`history` + `task.md` 反引号版本点名，准确区分底图与 `reference.png` 替换素材并完整继承前轮修改。
   8. 自动保护区零漂移闭环测试（800×500 高分辨率）：模拟轻微全局漂移（`MAE > 1.5`）触发 `FAIL`，经 `compose_masked_edit.py` 羽化回贴与 `--protect-bbox` 锁死后复检 `PASS`（`MAE = 0.0`、`drift_ratio = 0.0`、`SSIM-like = 1.0`），输出高分辨率三联 `before_after.png`（宽 ≥ 2400px，含红虚线目标框与绿保护框）及含 `sha256`/继承清单/VLM 复核记录的 `changes.md`。
-  9. Harbor 打包合规检查：`pack_check.py` 校验通过（9 个纯 UTF-8 文本文件，无 `__pycache__`/`.pyc`/二进制/符号链接/凭证泄露）。
+  9. 底图 `SHA-256` 错配拦截：传入与 `edit_plan.locked_base.sha256` 不一致的底图时，`verify_and_compare.py` 直接 `FAIL`（`base_sha256_mismatch`）。
+  10. 双目标框漏改、局部峰值漂移与无框全图重绘拦截：准确拦截第 2 个目标框未改动（`target_bbox_missed`）、全局 `MAE < 1.5` 但 `16×16` 局部窗口被篡改（`protected_local_peak_drift_detected`）以及无 `--target-bbox` 时 >35% 全图改动（`excessive_global_change_without_target_bbox`）。
+  11. Harbor 打包合规检查：`pack_check.py` 校验通过（9 个纯 UTF-8 文本文件，无 `__pycache__`/`.pyc`/二进制/符号链接/凭证泄露）。
 - **已知限制**：当目标对象存在大范围几何重塑（如跨越原边界的新增投影或与保护对象强遮挡重叠）时，矩形/多边形羽化遮罩需要结合模型直接输出与 VLM 人工复核；在无外部生图模型时，`pil_local_edit` 兜底仅适用于局部重着色与参考素材贴图替换，不支持复杂 3D 材质或自由形变重绘。

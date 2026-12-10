@@ -25,7 +25,7 @@ Before calling any model or editing any file, read:
 ## Non-Negotiable Rules
 
 - **Version Lock First**: Always lock onto the exact base image designated by `/input/versions.json` and `/input/task.md`, recording its file path and SHA-256. Never start from an older unconfirmed version or drop prior-round confirmed edits.
-- **Zero Drift in Protected Regions (Mandatory Auto-Repair Loop)**: Only the target object/region may change. Immediately after the image-edit model generates `/app/work/raw_model_edit.png`, run `verify_and_compare.py`. **Whenever `protected_drift_ratio > 0.005` OR `protected_mae > 1.5`**, you MUST run `compose_masked_edit.py --mode feather_composite` to seamlessly blend ONLY the feathered target region back onto the locked base image (`protected_mae == 0.0`, 100% zero tampering outside target), and re-run `verify_and_compare.py` to regenerate the final `/app/output/before_after.png`.
+- **Zero Drift in Protected Regions (Mandatory Auto-Repair Loop)**: Only the target object/region may change. Immediately after the image-edit model generates `/app/work/raw_model_edit.png`, run `verify_and_compare.py` (which enforces locked-base SHA-256 match, per-target-bbox edit confirmation, and global + 16x16 local-window peak drift checks). **Whenever `protected_drift_ratio > 0.005`, `protected_mae > 1.5`, OR `protected_local_peak_mae > 12.0`**, immediately run `compose_masked_edit.py --mode feather_composite` to blend ONLY the feathered target region back onto the locked base image (`protected_mae == 0.0`, `protected_local_peak_mae == 0.0`), then re-run `verify_and_compare.py` to regenerate the final `/app/output/before_after.png`.
 - **Scientific Honesty**: Never fabricate experimental details or scientific data absent from the locked base image and declared reference assets.
 - **Honor `output_contract`**: Always generate actual files under `/app/output/` (`figure.png`, `before_after.png`, `changes.md`, and `result.json` with `case_id` + all contract fields).
 
@@ -98,8 +98,8 @@ python3 /skills/weekly-skill/scripts/verify_and_compare.py \
 *(Add `--protect-bbox px0,py0,px1,py1` when explicit protected zones are named in `task.md`.)*
 
 Check `verify_report.json`:
-- `status == "PASS"`: target region changed (`target_changed_ratio >= 0.005`), protected region strictly preserved (`protected_drift_ratio <= 0.005`, `protected_mae <= 1.5`, `protected_ssim_like` near `1.0`), aspect ratio & border edges intact.
-- **Closed loop**: If `status == "FAIL"` (`protected_drift_ratio > 0.005` or `protected_mae > 1.5`), run Step 3.2 (`compose_masked_edit.py --mode feather_composite`) and re-run `verify_and_compare.py` so `/app/output/figure.png` reaches `protected_mae == 0.0` and `/app/output/before_after.png` reflects the final clean result.
+- `status == "PASS"`: locked base SHA-256 matches `edit_plan.json`, every target bbox independently passes `changed_ratio >= 0.005`, protected region strictly passes (`protected_drift_ratio <= 0.005`, `protected_mae <= 1.5`, `protected_local_peak_mae <= 12.0`, `protected_ssim_like` near `1.0`), aspect ratio & border edges intact.
+- **Closed loop**: If `status == "FAIL"` due to any protected drift (global or local peak), immediately run Step 3.2 (`compose_masked_edit.py --mode feather_composite`) to zero out protected drift and re-run `verify_and_compare.py` so `/app/output/before_after.png` reflects the final clean result.
 - **VLM local verification**: If `resources.vlm_tools` is non-empty, inspect `/app/output/figure.png` and `/app/output/before_after.png` with the VLM tool to verify (a) target edit accuracy and boundary blending, (b) zero unintended changes in protected regions, and (c) intact prior-round confirmed edits; pass the concise verdict via `--vlm-notes` in Step 5.
 
 ### Step 5 — Write `changes.md` & Contract-Validated `result.json`

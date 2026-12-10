@@ -8,10 +8,19 @@ aspect ratio, non-blankness, edge clipping, and generates /app/output/before_aft
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import sys
 from pathlib import Path
 from typing import Any
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(65536), b""):
+            h.update(chunk)
+    return h.hexdigest()
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
@@ -248,15 +257,22 @@ def verify_and_compare(
     comparison_out: Path | None = None,
     base_label: str = "base",
     case_id: str = "",
+    expected_base_sha256: str | None = None,
     pixel_diff_threshold: float = 12.0,
     min_target_change: float = 0.005,
     max_protected_drift: float = 0.005,
     max_protected_mae: float = 1.5,
+    max_protected_local_peak: float = 12.0,
 ) -> dict[str, Any]:
     if not base_path.exists():
         raise FileNotFoundError(f"Base image not found: {base_path}")
     if not edited_path.exists():
         raise FileNotFoundError(f"Edited image not found: {edited_path}")
+
+    actual_base_sha256 = _sha256_file(base_path)
+    base_sha256_match = (
+        True if not expected_base_sha256 else (actual_base_sha256.lower() == expected_base_sha256.strip().lower())
+    )
 
     with Image.open(base_path) as b_im:
         base_rgb = b_im.convert("RGB")
@@ -310,6 +326,28 @@ def verify_and_compare(
                 protected_mask[py0:py1, px0:px1] = True
                 target_mask[py0:py1, px0:px1] = False
 
+    # Per-target-bbox independent metrics
+    per_target_metrics: list[dict[str, Any]] = []
+    for idx, (ix0, iy0, ix1, iy1) in enumerate(resolved_bboxes_px, start=1):
+        sub_mask = np.zeros((bh, bw), dtype=bool)
+        sub_mask[iy0:iy1, ix0:ix1] = True
+        sub_mask &= ~np.zeros((bh, bw), dtype=bool)
+        if resolved_protect_px:
+            for (px0, py0, px1, py1) in resolved_protect_px:
+                sub_mask[py0:py1, px0:px1] = False
+        if np.any(sub_mask):
+            sub_mae = float(np.mean(diff_abs[sub_mask]))
+            sub_ratio = float(np.mean(diff_mask[sub_mask]))
+        else:
+            sub_mae = 0.0
+            sub_ratio = 0.0
+        per_target_metrics.append({
+            "index": idx,
+            "bbox_px": [ix0, iy0, ix1, iy1],
+            "mae": round(sub_mae, 4),
+            "changed_ratio": round(sub_ratio, 6),
+        })
+
     if np.any(target_mask):
         target_mae = float(np.mean(diff_abs[target_mask]))
         target_changed_ratio = float(np.mean(diff_mask[target_mask]))
@@ -322,11 +360,23 @@ def verify_and_compare(
         protected_max_diff = float(np.max(diff_mag[protected_mask]))
         protected_drift_ratio = float(np.mean(diff_mask[protected_mask]))
         protected_ssim = _compute_ssim_like(a_gray, b_gray, mask=protected_mask)
+        # Local 16x16 window peak drift inside protected region (catches small tampered labels/icons)
+        win = max(8, min(16, bh // 4, bw // 4))
+        prot_f = protected_mask.astype(np.float32)
+        prot_diff_mean = np.where(protected_mask, np.mean(diff_abs, axis=2), 0.0).astype(np.float32)
+        num_win = uniform_filter(prot_diff_mean, size=win)
+        den_win = uniform_filter(prot_f, size=win)
+        valid_win = (den_win >= 0.25) & protected_mask
+        if np.any(valid_win):
+            protected_local_peak_mae = float(np.max(num_win[valid_win] / den_win[valid_win]))
+        else:
+            protected_local_peak_mae = protected_mae
     else:
         protected_mae = 0.0
         protected_max_diff = 0.0
         protected_drift_ratio = 0.0
         protected_ssim = 1.0
+        protected_local_peak_mae = 0.0
 
     # 2px outer border edge clipping check
     edge_mask = np.zeros((bh, bw), dtype=bool)
@@ -341,6 +391,12 @@ def verify_and_compare(
     changed_regions = _detect_changed_regions(diff_mask)
 
     issues: list[str] = []
+    warnings: list[str] = []
+    if not base_sha256_match:
+        issues.append(
+            f"base_sha256_mismatch: actual={actual_base_sha256[:16]} != expected={str(expected_base_sha256)[:16]}; "
+            "verify you passed the exact locked base image from edit_plan.json"
+        )
     if not non_blank:
         issues.append("edited_image_is_blank_or_constant")
     if not aspect_ok:
@@ -350,6 +406,12 @@ def verify_and_compare(
     if has_explicit_target:
         if target_changed_ratio < min_target_change:
             issues.append(f"target_region_insufficient_change: {target_changed_ratio:.4f} < {min_target_change}")
+        for pt in per_target_metrics:
+            if pt["changed_ratio"] < min_target_change:
+                issues.append(
+                    f"target_bbox_missed: target[{pt['index']}] bbox={pt['bbox_px']} "
+                    f"changed_ratio={pt['changed_ratio']:.4f} < {min_target_change}"
+                )
         if protected_drift_ratio > max_protected_drift:
             issues.append(
                 f"protected_region_drift_detected: drift_ratio={protected_drift_ratio:.4f} > {max_protected_drift}; "
@@ -360,9 +422,23 @@ def verify_and_compare(
                 f"protected_region_mae_too_high: mae={protected_mae:.3f} > {max_protected_mae}; "
                 "run compose_masked_edit.py to lock protected pixels to base"
             )
+        if protected_local_peak_mae > max_protected_local_peak:
+            issues.append(
+                f"protected_local_peak_drift_detected: local_peak_mae={protected_local_peak_mae:.3f} > {max_protected_local_peak}; "
+                "run compose_masked_edit.py to lock protected pixels to base"
+            )
     else:
-        if global_changed_ratio > 0.65:
-            issues.append(f"excessive_global_change_possible_redraw: {global_changed_ratio:.4f}")
+        warnings.append("no_target_bbox_supplied: pass --target-bbox on locked base for strict protected-region certification")
+        if global_changed_ratio > 0.35:
+            issues.append(
+                f"excessive_global_change_without_target_bbox: global_changed_ratio={global_changed_ratio:.4f} > 0.35; "
+                "locate --target-bbox on locked base and re-verify"
+            )
+        if len(changed_regions) > 6:
+            issues.append(
+                f"scattered_changes_without_target_bbox: changed_regions={len(changed_regions)} > 6; "
+                "specify --target-bbox and run compose_masked_edit.py if protected areas drifted"
+            )
     if not edge_clip_ok:
         issues.append(f"protected_border_edge_drift: edge_mae={edge_mae:.2f}")
 
@@ -372,6 +448,9 @@ def verify_and_compare(
         "base_size": [bw, bh],
         "edited_size": [ew, eh],
         "exact_size_match": (bw, bh) == (ew, eh),
+        "base_sha256": actual_base_sha256,
+        "expected_base_sha256": expected_base_sha256,
+        "base_sha256_match": base_sha256_match,
         "aspect_ratio_delta": round(aspect_delta, 5),
         "aspect_ok": aspect_ok,
         "non_blank": non_blank,
@@ -381,7 +460,9 @@ def verify_and_compare(
         "has_explicit_target_mask": has_explicit_target,
         "target_mae": round(target_mae, 4),
         "target_changed_ratio": round(target_changed_ratio, 6),
+        "per_target_metrics": per_target_metrics,
         "protected_mae": round(protected_mae, 4),
+        "protected_local_peak_mae": round(protected_local_peak_mae, 4),
         "protected_max_abs_diff": round(protected_max_diff, 2),
         "protected_drift_ratio": round(protected_drift_ratio, 6),
         "protected_ssim_like": round(protected_ssim, 6),
@@ -408,6 +489,7 @@ def verify_and_compare(
     return {
         "status": status,
         "issues": issues,
+        "warnings": warnings,
         "base_path": str(base_path),
         "edited_path": str(edited_path),
         "comparison_path": comp_path_str,
@@ -436,6 +518,7 @@ def main() -> int:
     parser.add_argument("--out", default=None, help="Optional JSON report path (e.g., /app/work/verify_report.json).")
     parser.add_argument("--max-protected-drift", type=float, default=0.005, help="Max allowed drifted pixel ratio in protected area (default 0.005).")
     parser.add_argument("--max-protected-mae", type=float, default=1.5, help="Max allowed MAE in protected area (default 1.5).")
+    parser.add_argument("--max-protected-local-peak", type=float, default=12.0, help="Max allowed 16x16 local window MAE in protected area (default 12.0).")
     parser.add_argument("--min-target-change", type=float, default=0.005, help="Min required changed pixel ratio in target area.")
     args = parser.parse_args()
 
@@ -443,6 +526,7 @@ def main() -> int:
     protect_bboxes = [_parse_bbox_str(b) for b in args.protect_bbox]
     base_label = Path(args.base).name
     case_id = ""
+    expected_base_sha256: str | None = None
 
     if args.edit_plan and Path(args.edit_plan).exists():
         plan = json.loads(Path(args.edit_plan).read_text(encoding="utf-8"))
@@ -450,6 +534,8 @@ def main() -> int:
         lb = plan.get("locked_base", {})
         if lb.get("version_id"):
             base_label = f"{lb['version_id']} ({lb.get('name', base_label)})"
+        if lb.get("sha256"):
+            expected_base_sha256 = str(lb["sha256"])
         if not bboxes:
             for tr in plan.get("target_regions", []):
                 if isinstance(tr, dict) and tr.get("bbox"):
@@ -463,9 +549,11 @@ def main() -> int:
         comparison_out=Path(args.comparison_out) if args.comparison_out else None,
         base_label=base_label,
         case_id=case_id,
+        expected_base_sha256=expected_base_sha256,
         min_target_change=args.min_target_change,
         max_protected_drift=args.max_protected_drift,
         max_protected_mae=args.max_protected_mae,
+        max_protected_local_peak=args.max_protected_local_peak,
     )
 
     text = json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False)

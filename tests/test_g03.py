@@ -570,6 +570,71 @@ def test_auto_zero_drift_closed_loop_with_edit_plan_and_protect_bbox(tmp_path: P
     assert "Protected SSIM-like" in changes_txt
 
 
+def test_base_sha256_mismatch_blocked(tmp_path: Path) -> None:
+    """verify_and_compare must FAIL with base_sha256_mismatch when --base does not match edit_plan.locked_base.sha256."""
+    verify_mod = _load_module("verify_and_compare", SCRIPTS_DIR / "verify_and_compare.py")
+
+    v1_png = _make_scientific_diagram(tmp_path / "v1.png", obj_color=(45, 110, 200))
+    v2_png = _make_scientific_diagram(tmp_path / "v2.png", obj_color=(20, 150, 90))
+    edited_png = _make_scientific_diagram(tmp_path / "edited.png", obj_color=(220, 140, 20))
+
+    v2_sha = verify_mod._sha256_file(v2_png)
+    rep = verify_mod.verify_and_compare(
+        base_path=v1_png,  # wrong base!
+        edited_path=edited_png,
+        target_bboxes=[[25, 45, 125, 145]],
+        expected_base_sha256=v2_sha,
+    )
+    assert rep["status"] == "FAIL"
+    assert rep["metrics"]["base_sha256_match"] is False
+    assert any("base_sha256_mismatch" in iss for iss in rep["issues"])
+
+
+def test_multi_target_missed_bbox_local_peak_and_unscoped_checks(tmp_path: Path) -> None:
+    """Test: (1) dual target bboxes catches missed 2nd target, (2) local 16x16 peak catches tiny protected tamper, (3) no-bbox catches >35% global change."""
+    verify_mod = _load_module("verify_and_compare", SCRIPTS_DIR / "verify_and_compare.py")
+
+    base_png = _make_scientific_diagram(tmp_path / "base.png", obj_color=(45, 110, 200), size=(640, 440))
+    # Only target 1 (left sphere) is edited; target 2 (bottom-right legend) is untouched!
+    only_one_edited = _make_scientific_diagram(tmp_path / "one_edited.png", obj_color=(220, 140, 20), size=(640, 440))
+    rep_missed = verify_mod.verify_and_compare(
+        base_path=base_png,
+        edited_path=only_one_edited,
+        target_bboxes=[[25, 45, 125, 145], [210, 160, 305, 205]],
+    )
+    assert rep_missed["status"] == "FAIL"
+    assert any("target_bbox_missed" in iss and "target[2]" in iss for iss in rep_missed["issues"])
+    assert len(rep_missed["metrics"]["per_target_metrics"]) == 2
+
+    # Tiny localized tamper (18x18 dark patch in protected area) diluted by huge clean background (global protected_mae < 1.5!)
+    with Image.open(only_one_edited) as im:
+        tampered = im.convert("RGB").copy()
+    d = ImageDraw.Draw(tampered)
+    d.rectangle([500, 320, 518, 338], fill=(10, 10, 10))
+    tampered_path = tmp_path / "tiny_tamper.png"
+    tampered.save(tampered_path)
+
+    rep_peak = verify_mod.verify_and_compare(
+        base_path=base_png,
+        edited_path=tampered_path,
+        target_bboxes=[[25, 45, 125, 145]],
+    )
+    assert rep_peak["status"] == "FAIL"
+    assert rep_peak["metrics"]["protected_mae"] < 1.5  # diluted globally
+    assert rep_peak["metrics"]["protected_local_peak_mae"] > 12.0  # caught locally!
+    assert any("protected_local_peak_drift_detected" in iss for iss in rep_peak["issues"])
+
+    # Unscoped (no --target-bbox) with >35% global change must FAIL instead of silently passing
+    global_redraw = _make_scientific_diagram(tmp_path / "redraw.png", obj_color=(220, 140, 20), bg=(180, 190, 210), size=(640, 440))
+    rep_unscoped = verify_mod.verify_and_compare(
+        base_path=base_png,
+        edited_path=global_redraw,
+        target_bboxes=None,
+    )
+    assert rep_unscoped["status"] == "FAIL"
+    assert any("excessive_global_change_without_target_bbox" in iss for iss in rep_unscoped["issues"])
+
+
 def test_pack_check_passes() -> None:
     pack_mod = _load_module("pack_check", TOOLS_DIR / "pack_check.py")
     ok, report = pack_mod.check_skill_dir(SKILL_DIR)
