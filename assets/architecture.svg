@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="500" viewBox="0 0 1200 500">
+  <title>G03 architecture · Local edit and continuous version protection</title>
+  <desc>The five documented stages lock the SHA-256 base, build an edit plan, produce a candidate, verify all target boxes and protected regions, and write contract-checked artifacts. Protected-region drift triggers masked compositing against the locked base and a repeat audit. The brief reports a 117.6 KB submission package.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto">
+      <path d="M0 0L7 3.5 0 7Z" fill="#566C88"/>
+    </marker>
+  </defs>
+  <rect x="1" y="1" width="1198" height="498" rx="16" fill="#FAFBFC" stroke="#E2E8F0"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="40" y="52" fill="#48627C" font-size="13" font-weight="700" letter-spacing="1.45">G03 / WORKFLOW</text>
+    <text x="38" y="94" fill="#142235" font-size="37" font-weight="700" letter-spacing="-.8">From locked base to verified edit</text>
+    <text x="40" y="122" fill="#4C5E73" font-size="16">Lock the designated version and carry forward confirmed edits before changing the target region.</text>
+    <g fill="none" stroke="#566C88" stroke-width="1.5" marker-end="url(#arrow)">
+      <path d="M251 231h13"/><path d="M479 231h13"/><path d="M707 231h13"/><path d="M935 231h13"/>
+      <path d="M828 300v32q0 12-12 12H612q-12 0-12-12v-27"/>
+    </g>
+    <g transform="translate(40 159)">
+      <rect width="208" height="145" rx="12" fill="#E9F5FE" stroke="#B7D8EF"/>
+      <text x="17" y="25" fill="#21557D" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" font-weight="700">01</text>
+      <text x="17" y="53" fill="#152437" font-size="19" font-weight="700">Lock base</text>
+      <text x="17" y="76" fill="#21557D" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="600">inspect_g03.py</text>
+      <path d="M17 89H191" stroke="#B7D8EF"/>
+      <text x="17" y="112" fill="#35475C" font-size="13">Selected history + hash</text>
+      <text x="17" y="130" fill="#35475C" font-size="13">Confirmed edits</text>
+    </g>
+    <g transform="translate(268 159)">
+      <rect width="208" height="145" rx="12" fill="#E9F5FE" stroke="#B7D8EF"/>
+      <text x="17" y="25" fill="#21557D" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" font-weight="700">02</text>
+      <text x="17" y="53" fill="#152437" font-size="19" font-weight="700">Plan edit</text>
+      <text x="17" y="76" fill="#21557D" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="600">build_edit_plan.py</text>
+      <path d="M17 89H191" stroke="#B7D8EF"/>
+      <text x="17" y="112" fill="#35475C" font-size="13">Target boxes + invariants</text>
+      <text x="17" y="130" fill="#35475C" font-size="13">Local edit prompt</text>
+    </g>
+    <g transform="translate(496 159)">
+      <rect width="208" height="145" rx="12" fill="#FFF5E7" stroke="#E9CFA3"/>
+      <text x="17" y="25" fill="#795419" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" font-weight="700">03</text>
+      <text x="17" y="53" fill="#152437" font-size="19" font-weight="700">Edit locally</text>
+      <text x="17" y="76" fill="#795419" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="600">compose_masked_edit.py</text>
+      <path d="M17 89H191" stroke="#E9CFA3"/>
+      <text x="17" y="112" fill="#35475C" font-size="13">Model edit or PIL fallback</text>
+      <text x="17" y="130" fill="#35475C" font-size="13">Feathered repair on drift</text>
+    </g>
+    <g transform="translate(724 159)">
+      <rect width="208" height="145" rx="12" fill="#E7F7F1" stroke="#AFDCCE"/>
+      <text x="17" y="25" fill="#175C4E" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" font-weight="700">04</text>
+      <text x="17" y="53" fill="#152437" font-size="19" font-weight="700">Audit pixels</text>
+      <text x="17" y="76" fill="#175C4E" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="600">verify_and_compare.py</text>
+      <path d="M17 89H191" stroke="#AFDCCE"/>
+      <text x="17" y="112" fill="#35475C" font-size="13">Hash + per-ROI checks</text>
+      <text x="17" y="130" fill="#35475C" font-size="13">Protected-region metrics</text>
+    </g>
+    <g transform="translate(952 159)">
+      <rect width="208" height="145" rx="12" fill="#F1ECFB" stroke="#D8CAEF"/>
+      <text x="17" y="25" fill="#5C4484" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13" font-weight="700">05</text>
+      <text x="17" y="53" fill="#152437" font-size="19" font-weight="700">Write outputs</text>
+      <text x="17" y="76" fill="#5C4484" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="600">write_g03_outputs.py</text>
+      <path d="M17 89H191" stroke="#D8CAEF"/>
+      <text x="17" y="112" fill="#35475C" font-size="13">Comparison + changelog</text>
+      <text x="17" y="130" fill="#35475C" font-size="13">Validate output contract</text>
+    </g>
+    <text x="714" y="371" fill="#555168" font-size="13" font-weight="600" text-anchor="middle">Protected drift triggers feathered repair and recheck</text>
+    <rect x="40" y="400" width="1120" height="66" rx="10" fill="#EDF2F8" stroke="#D7E1EC"/>
+    <text x="58" y="426" fill="#20364E" font-size="14" font-weight="700">Output contract</text>
+    <text x="58" y="450" fill="#354D66" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="13">figure.png · before_after.png · changes.md · result.json</text>
+    <text x="1140" y="441" fill="#485B71" font-size="13" text-anchor="end">9 UTF-8 skill files · 117.6 KB</text>
+  </g>
+</svg>

@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="340" viewBox="0 0 1200 340">
+  <title>G03 · Local Edit &amp; Continuous Version Protection</title>
+  <desc>Bohrium AI Product Challenge, December 2026. G03 placed sixth of seventeen with 100.00 points out of 100 and used three of five submissions, as reported in the brief. The submission documents eleven passing tests and zero cv2 dependency. The schematic illustrates a locked base, a selective edit and a protected-pixel check.</desc>
+  <defs>
+    <linearGradient id="ground" x1="0" y1="0" x2="1" y2="1" gradientUnits="objectBoundingBox">
+      <stop offset="0" stop-color="#0B1220"/><stop offset="1" stop-color="#132038"/>
+    </linearGradient>
+    <linearGradient id="accent">
+      <stop offset="0" stop-color="#66E7CC" stop-opacity="0"/><stop offset=".42" stop-color="#66E7CC"/><stop offset=".76" stop-color="#78ABFF"/><stop offset="1" stop-color="#78ABFF" stop-opacity="0"/>
+    </linearGradient>
+    <pattern id="dots" width="16" height="16" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#8AA7CD" opacity=".22"/>
+    </pattern>
+    <clipPath id="round"><rect x="1" y="1" width="1198" height="338" rx="16"/></clipPath>
+  </defs>
+  <rect x="1" y="1" width="1198" height="338" rx="16" fill="url(#ground)" stroke="#33425A"/>
+  <g clip-path="url(#round)">
+    <path d="M744 0H1200V340H681Z" fill="url(#dots)"/>
+    <rect x="32" y="10" width="1136" height="10" rx="5" fill="url(#accent)" opacity=".13"/>
+    <rect x="32" y="14" width="1136" height="2" rx="1" fill="url(#accent)"/>
+  </g>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="46" y="68" fill="#83EAD5" font-size="13" font-weight="700" letter-spacing="1.45">G03 · BOHRIUM AI PRODUCT CHALLENGE</text>
+    <g fill="#F8FAFC" font-size="48" font-weight="700" letter-spacing="-1.5">
+      <text x="44" y="133">Local Edit &amp; Continuous</text>
+      <text x="44" y="184">Version Protection</text>
+    </g>
+    <text x="46" y="220" fill="#94A3B8" font-size="19">Lock the base. Edit the ROI. Preserve confirmed changes.</text>
+    <text x="46" y="306" fill="#94A3B8" font-size="13">Dec 2026 · #6 / 17 · 3/5 submission quota used</text>
+  </g>
+  <g font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace">
+    <rect x="46" y="247" width="154" height="34" rx="17" fill="#133731" stroke="#2C645B"/>
+    <rect x="212" y="247" width="150" height="34" rx="17" fill="#17273D" stroke="#334964"/>
+    <rect x="374" y="247" width="144" height="34" rx="17" fill="#17273D" stroke="#334964"/>
+    <g font-size="14" font-weight="700" text-anchor="middle">
+      <text x="123" y="269" fill="#A1F6E0">100.00 / 100</text>
+      <text x="287" y="269" fill="#E0EBFA">11/11 pytest</text>
+      <text x="446" y="269" fill="#E0EBFA">0 cv2 deps</text>
+    </g>
+    <rect x="770" y="49" width="382" height="242" rx="14" fill="#101C30" stroke="#3B5373"/>
+    <text x="789" y="75" fill="#AABDD7" font-size="11" letter-spacing="1.5">LOCKED FIGURE / LOCAL EDIT</text>
+    <path d="M789 87H1133M789 250H1133" stroke="#344B69"/>
+    <rect x="803" y="100" width="230" height="103" rx="6" fill="#111C2F" stroke="#4E6482"/>
+    <rect x="821" y="109" width="230" height="103" rx="6" fill="#14233B" stroke="#587494"/>
+    <rect x="840" y="118" width="260" height="117" rx="7" fill="#14243C" stroke="#7596BE"/>
+    <rect x="849" y="127" width="242" height="99" rx="3" fill="url(#dots)"/>
+    <path d="M861 209H1079M861 209V144M889 205v8m30-8v8m30-8v8m30-8v8m30-8v8m30-8v8m30-8v8" fill="none" stroke="#51698A"/>
+    <path d="M861 195C882 194 887 164 909 164S937 195 960 184 988 143 1011 145 1033 177 1053 165 1066 157 1079 158" fill="none" stroke="#9CC7FF" stroke-width="2"/>
+    <rect x="984" y="138" width="75" height="55" rx="4" fill="#67E9CD" fill-opacity=".1" stroke="#75EBD2" stroke-dasharray="4 3"/>
+    <path d="M989 159C1005 129 1023 147 1032 154S1047 162 1054 155" fill="none" stroke="#83F2D9" stroke-width="2.5"/>
+    <circle cx="1026" cy="151" r="4" fill="#B1FBEA" stroke="#101C30" stroke-width="2"/>
+    <path d="M1059 143h56v54m-7-54h14m-14 54h14M803 214v16h22" fill="none" stroke="#6B8BB1"/>
+    <rect x="793" y="254" width="340" height="27" rx="5" fill="#122239"/>
+    <path d="M871 267h29l-4-4m4 4-4 4m98-4h25l-4-4m4 4-4 4" fill="none" stroke="#6B8BB1"/>
+    <g font-size="11" font-weight="700">
+      <text x="805" y="271" fill="#BCD2EE">LOCK</text>
+      <text x="920" y="271" fill="#83EAD5">EDIT ROI</text>
+      <text x="1039" y="271" fill="#BCD2EE">VERIFY</text>
+    </g>
+    <path d="m1106 268 4 4 8-9" fill="none" stroke="#83EAD5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

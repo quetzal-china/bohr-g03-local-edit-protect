@@ -1,0 +1,84 @@
+<svg xmlns="http://www.w3.org/2000/svg" version="1.1" width="1200" height="480" viewBox="0 0 1200 480">
+  <title>G03 before and after · Continuous version protection</title>
+  <desc>An illustrative v0 to v2 sequence depicts global re-render drift, broken frame borders and moved labels. The protected sequence locks the designated base with SHA-256 and confines changes to the region of interest. The schematic difference map shows no changes outside the ROI, matching the documented zero protected-region MAE in the repair regression. The challenge score and rank are supplied in the brief.</desc>
+  <defs>
+    <marker id="arrow" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+      <path d="M0 0L6 3 0 6Z" fill="#916C69"/>
+    </marker>
+    <pattern id="pixels" width="12" height="12" patternUnits="userSpaceOnUse">
+      <path d="M0 0H12V12" fill="none" stroke="#36556A" stroke-width="1"/>
+    </pattern>
+  </defs>
+  <rect x="1" y="1" width="1198" height="478" rx="16" fill="#FAFBFC" stroke="#E2E8F0"/>
+  <g font-family="system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <text x="40" y="49" fill="#48627C" font-size="13" font-weight="700" letter-spacing="1.45">G03 / BEFORE &amp; AFTER</text>
+    <text x="38" y="86" fill="#142235" font-size="36" font-weight="700" letter-spacing="-.8">Local edits across versions</text>
+    <text x="40" y="113" fill="#4C5E73" font-size="15">Illustrative figure sequence and difference map</text>
+    <rect x="40" y="138" width="548" height="307" rx="13" fill="#FBF3F0" stroke="#EBD7D1"/>
+    <rect x="612" y="138" width="548" height="307" rx="13" fill="#F0F8F5" stroke="#C8E2D8"/>
+    <text x="58" y="165" fill="#8A4D47" font-size="11" font-weight="700" letter-spacing="1.4">BEFORE</text>
+    <text x="630" y="165" fill="#216454" font-size="11" font-weight="700" letter-spacing="1.4">AFTER</text>
+    <text x="58" y="191" fill="#222C3B" font-size="20" font-weight="700">Unprotected multi-step edit</text>
+    <text x="630" y="191" fill="#222C3B" font-size="20" font-weight="700">Protected continuous version edit</text>
+    <g fill="none" stroke="#916C69" stroke-width="1.4" marker-end="url(#arrow)">
+      <path d="M215 272h14"/><path d="M393 272h14"/>
+    </g>
+    <g transform="translate(58 208)">
+      <rect width="154" height="149" rx="8" fill="#FFFDFB" stroke="#E6D7D3"/>
+      <text x="17" y="24" fill="#73524E" font-size="12" font-weight="700">v0 · BASE</text>
+      <rect x="16" y="39" width="122" height="67" rx="3" fill="#F5F7FC" stroke="#8D9CB1"/>
+      <path d="M25 97h104m-104 0V51" fill="none" stroke="#A3AEC1"/>
+      <path d="M27 93c13 0 18-21 29-21s15 19 27 13 17-22 28-17 10 11 17 9" fill="none" stroke="#5676A5" stroke-width="2"/>
+      <text x="103" y="60" fill="#3B4F6B" font-size="10" font-weight="700">A</text>
+      <text x="17" y="134" fill="#5F5558" font-size="12">Intact frame</text>
+    </g>
+    <g transform="translate(236 208)">
+      <rect width="154" height="149" rx="8" fill="#FFFDFB" stroke="#E6D7D3"/>
+      <text x="17" y="24" fill="#73524E" font-size="12" font-weight="700">v1 · RE-RENDER</text>
+      <rect x="16" y="39" width="122" height="67" rx="3" fill="#FBE2D3"/>
+      <path d="M138 67V42q0-3-3-3H19q-3 0-3 3v61q0 3 3 3h80m14 0h22q3 0 3-3V80" fill="none" stroke="#B97868"/>
+      <path d="M30 96h96m-96 0V52" fill="none" stroke="#CEA095"/>
+      <path d="M31 90c12 0 17-17 28-17s16 19 27 12 15-23 26-18 10 12 15 9" fill="none" stroke="#B97468" stroke-width="2"/>
+      <text x="116" y="56" fill="#8A4D47" font-size="10" font-weight="700">A</text>
+      <text x="17" y="134" fill="#82524B" font-size="12">Global color drift</text>
+    </g>
+    <g transform="translate(414 208)">
+      <rect width="154" height="149" rx="8" fill="#FFFDFB" stroke="#E6D7D3"/>
+      <text x="17" y="24" fill="#73524E" font-size="12" font-weight="700">v2 · RE-RENDER</text>
+      <rect x="16" y="39" width="122" height="67" rx="3" fill="#F6D9DE"/>
+      <path d="M16 57V42q0-3 3-3h49m16 0h51q3 0 3 3v20m0 19v22q0 3-3 3h-29m-19 0H19q-3 0-3-3V72" fill="none" stroke="#B06B7E" stroke-width="1.3"/>
+      <path d="M26 101h99m-99 0v-51" fill="none" stroke="#CB98A6"/>
+      <path d="M28 96c14 0 21-26 34-26s13 20 26 17 24-30 37-30" fill="none" stroke="#A95671" stroke-width="2"/>
+      <text x="116" y="94" fill="#8D3F57" font-size="10" font-weight="700">A</text>
+      <text x="17" y="134" fill="#82524B" font-size="12">Moved label</text>
+    </g>
+    <path d="M58 376H570" stroke="#E1C7C0"/>
+    <text x="58" y="407" fill="#754F4B" font-size="14">Re-rendering shifts labels and breaks protected borders.</text>
+    <g transform="translate(630 208)">
+      <rect width="246" height="149" rx="8" fill="#FFFFFF" stroke="#CADDD7"/>
+      <text x="17" y="24" fill="#235D51" font-size="13" font-weight="700">SHA-256 Base Lock</text>
+      <rect x="17" y="39" width="212" height="67" rx="3" fill="#F5F7FC" stroke="#8D9CB1"/>
+      <path d="M27 97h190m-190 0V51" fill="none" stroke="#A3AEC1"/>
+      <path d="M28 92c19 0 29-22 49-22s27 19 44 13 25-23 43-19 18 15 30 14 15-4 22-4" fill="none" stroke="#5676A5" stroke-width="2"/>
+      <text x="199" y="60" fill="#3B4F6B" font-size="10" font-weight="700">A</text>
+      <rect x="130" y="49" width="58" height="43" rx="3" fill="#BAECDC" fill-opacity=".4" stroke="#16806A" stroke-dasharray="4 3"/>
+      <path d="M134 78c11-9 14-20 25-20s15 9 25 14" fill="none" stroke="#08755D" stroke-width="2"/>
+      <text x="17" y="134" fill="#235D51" font-size="12" font-weight="600">Target region only · dashed ROI</text>
+    </g>
+    <g transform="translate(892 208)">
+      <rect width="250" height="149" rx="8" fill="#FFFFFF" stroke="#CADDD7"/>
+      <text x="17" y="24" fill="#235D51" font-size="13" font-weight="700">Pixel-difference heatmap</text>
+      <rect x="17" y="39" width="216" height="67" rx="3" fill="#1B3446"/>
+      <rect x="17" y="39" width="216" height="67" fill="url(#pixels)"/>
+      <path d="M132 48h48v48h-48z" fill="none" stroke="#83D5BE" stroke-dasharray="4 3"/>
+      <path d="M132 72h12v12h-12zM144 60h12v12h-12zM168 72h12v12h-12z" fill="#3E8F86"/>
+      <path d="M144 72h12v12h-12zM156 60h12v12h-12z" fill="#84D9A9"/>
+      <path d="M156 72h12v12h-12z" fill="#F3DB82"/>
+      <text x="17" y="134" fill="#235D51" font-family="'JetBrains Mono', ui-monospace, SFMono-Regular, Consolas, monospace" font-size="12" font-weight="700">0.000</text>
+      <text x="69" y="134" fill="#49615E" font-size="12">outside-ROI pixel MAE</text>
+    </g>
+    <rect x="630" y="374" width="512" height="54" rx="8" fill="#DFF1EA" stroke="#BCD9CE"/>
+    <text x="648" y="407" fill="#14594A" font-size="22" font-weight="700">100.00 / 100</text>
+    <text x="1124" y="406" fill="#235D51" font-size="13" font-weight="700" text-anchor="end">CHALLENGE RESULT · #6 / 17</text>
+  </g>
+</svg>
